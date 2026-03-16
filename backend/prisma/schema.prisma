@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum VideoStatus {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  username         String    @unique
+  passwordHash     String
+  role             Role      @default(USER)
+  profilePicture   String?
+  description      String?
+  isEmailVerified  Boolean   @default(false)
+  emailVerifyToken String?
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  refreshToken     String?
+  isBanned         Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  videos        Video[]
+  views         View[]
+  likes         Like[]
+  comments      Comment[]
+  commentLikes  CommentLike[]
+  subscriptions Subscription[] @relation("subscriber")
+  subscribers   Subscription[] @relation("creator")
+  watchHistory  WatchHistory[]
+  notifications Notification[]
+}
+
+model Video {
+  id          String      @id @default(uuid())
+  title       String
+  description String?
+  tags        String[]
+  status      VideoStatus @default(UPLOADING)
+  creatorId   String
+  duration    Float?
+  thumbnailUrl String?
+  viewCount   Int         @default(0)
+  likeCount   Int         @default(0)
+  searchVector String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  creator      User           @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  variants     VideoVariant[]
+  views        View[]
+  likes        Like[]
+  comments     Comment[]
+  watchHistory WatchHistory[]
+  analytics    VideoAnalytic[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model VideoVariant {
+  id         String @id @default(uuid())
+  videoId    String
+  resolution String
+  bandwidth  Int
+  playlistUrl String
+  segmentPath String
+  createdAt  DateTime @default(now())
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+}
+
+model View {
+  id        String   @id @default(uuid())
+  videoId   String
+  userId    String?
+  ipHash    String?
+  watchTime Float    @default(0)
+  createdAt DateTime @default(now())
+
+  video Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([videoId])
+  @@index([userId])
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  videoId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, userId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  videoId   String
+  userId    String
+  parentId  String?
+  content   String
+  likeCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  video    Video         @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent   Comment?      @relation("replies", fields: [parentId], references: [id])
+  replies  Comment[]     @relation("replies")
+  likes    CommentLike[]
+
+  @@index([videoId])
+  @@index([userId])
+}
+
+model CommentLike {
+  id        String   @id @default(uuid())
+  commentId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+}
+
+model Subscription {
+  id           String   @id @default(uuid())
+  subscriberId String
+  creatorId    String
+  createdAt    DateTime @default(now())
+
+  subscriber User @relation("subscriber", fields: [subscriberId], references: [id], onDelete: Cascade)
+  creator    User @relation("creator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriberId, creatorId])
+}
+
+model WatchHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  videoId   String
+  watchTime Float    @default(0)
+  progress  Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+}
+
+model VideoAnalytic {
+  id          String   @id @default(uuid())
+  videoId     String
+  date        DateTime @db.Date
+  views       Int      @default(0)
+  uniqueViews Int      @default(0)
+  watchTime   Float    @default(0)
+  likes       Int      @default(0)
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, date])
+  @@index([videoId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  message   String
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
